@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Automatic Light On/Off Demo</title>
+  <style>
+    :root {
+      --bg: #0f172a;         /* slate-900 */
+      --panel: #111827;      /* gray-900 */
+      --text: #e5e7eb;       /* gray-200 */
+      --muted: #94a3b8;      /* slate-400 */
+      --accent: #22d3ee;     /* cyan-400 */
+      --accent-2: #38bdf8;   /* sky-400 */
+      --on: #fff59d;         /* warm light */
+      --off: #1f2937;        /* gray-800 */
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100svh;
+      display: grid;
+      place-items: center;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, "Helvetica Neue", Arial, "Noto Sans", "Apple Color Emoji", "Segoe UI Emoji";
+      color: var(--text);
+      background: radial-gradient(1200px 800px at 50% -10%, #1e293b, var(--bg));
+    }
+    .card {
+      width: min(900px, 92vw);
+      background: linear-gradient(180deg, #0b1220, var(--panel));
+      border: 1px solid #1f2937;
+      border-radius: 18px;
+      box-shadow: 0 10px 30px rgba(0,0,0,.45), inset 0 1px 0 rgba(255,255,255,.02);
+      padding: 24px;
+    }
+    .title {
+      display: flex; align-items: center; gap: 12px;
+      margin: 0 0 18px 0;
+    }
+    .title h1 { font-size: clamp(18px, 2.6vw, 28px); margin: 0; letter-spacing: .3px; }
+    .subtitle { color: var(--muted); font-size: 14px; margin-bottom: 18px; }
+
+    .grid { display: grid; grid-template-columns: 1fr 1.1fr; gap: 22px; }
+    @media (max-width: 820px) { .grid { grid-template-columns: 1fr; } }
+
+    /* Bulb */
+    .stage {
+      display: grid; place-items: center; padding: 18px; border-radius: 14px; background: #0b1220; border: 1px solid #1f2937;
+    }
+    .bulb-wrap { position: relative; width: min(300px, 70vw); aspect-ratio: 1/1.2; }
+    .bulb {
+      position: absolute; inset: 0; margin: auto; width: 100%; height: 86%; top: 4%;
+      border-radius: 48% 48% 40% 40% / 56% 56% 44% 44%;
+      background: radial-gradient(circle at 50% 38%, #2b3445 0%, #0f172a 60%);
+      box-shadow: inset 0 0 30px rgba(0,0,0,.6);
+      transition: all .4s ease;
+    }
+    .bulb.on {
+      background: radial-gradient(circle at 50% 38%, var(--on) 0%, #ffd54f 30%, #f59e0b 55%, #7c2d12 100%);
+      box-shadow:
+        0 0 120px 30px rgba(255, 214, 102, .35),
+        0 0 50px 10px rgba(255, 214, 102, .35),
+        inset 0 0 22px rgba(255,255,255,.5);
+      filter: saturate(1.05);
+    }
+    .socket { position: absolute; bottom: 6%; left: 50%; transform: translateX(-50%); width: 42%; height: 12%; background: linear-gradient(180deg, #9ca3af, #6b7280); border-radius: 6px; box-shadow: inset 0 2px 4px rgba(0,0,0,.35); }
+    .glow { position: absolute; inset: -8% -10% 30% -10%; border-radius: 50%; filter: blur(40px); opacity: .0; pointer-events: none; transition: opacity .4s ease; }
+    .bulb.on + .socket + .glow { background: radial-gradient(circle, rgba(255, 224, 130, .45), transparent 60%); opacity: 1; }
+
+    /* Controls */
+    .panel {
+      border: 1px solid #1f2937; border-radius: 14px; background: #0b1220; padding: 16px; display: grid; gap: 14px;
+    }
+    .row { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+    label { font-size: 14px; color: var(--muted); }
+    .time { font-variant-numeric: tabular-nums; letter-spacing: .3px; font-size: 15px; }
+    .chip {
+      border: 1px solid #334155; padding: 8px 12px; border-radius: 999px; font-size: 14px; cursor: pointer; background: #0b1220;
+    }
+    .chip[aria-pressed="true"] { background: #0b2532; border-color: #0ea5b6; box-shadow: 0 0 0 2px rgba(34, 211, 238, .15) inset; }
+    .range {
+      -webkit-appearance: none; appearance: none; width: 180px; height: 6px; background: #0b1220; border: 1px solid #334155; border-radius: 999px;
+    }
+    .range::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 18px; height: 18px; border-radius: 50%; background: var(--accent); border: 2px solid #075985; cursor: pointer; }
+    .hint { color: var(--muted); font-size: 12px; }
+    .ok { color: #22c55e; }
+    .warn { color: #f59e0b; }
+    .err { color: #ef4444; }
+    .footer { margin-top: 6px; color: var(--muted); font-size: 12px; }
+    code { background: #0b1220; border: 1px solid #1f2937; padding: 2px 6px; border-radius: 6px; }
+  </style>
+</head>
+<body>
+  <main class="card" role="region" aria-label="Automatic Light On/Off">
+    <div class="title">
+      <svg width="28" height="28" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><path d="M9 18h6m-8 2h10M6 10a6 6 0 1 1 12 0c0 2.101-.994 3.95-2.512 5.072-.296.219-.488.538-.488.9V16a1 1 0 0 1-1 1H9a1 1 0 0 1-1-1v-.028c0-.362-.192-.681-.488-.9A6.007 6.007 0 0 1 6 10Z" stroke="url(#g)" stroke-width="1.5" stroke-linecap="round"/><defs><linearGradient id="g" x1="0" y1="0" x2="24" y2="24"><stop stop-color="#22d3ee"/><stop offset="1" stop-color="#38bdf8"/></linearGradient></defs></svg>
+      <h1>Automatic Light On/Off</h1>
+    </div>
+    <p class="subtitle">This single-file demo turns a virtual bulb <strong>ON</strong> at night and <strong>OFF</strong> in daytime based on your device clock. Optional: use your device's ambient light sensor if supported.</p>
+
+    <section class="grid">
+      <div class="stage">
+        <div class="bulb-wrap" aria-live="polite">
+          <div id="bulb" class="bulb" aria-label="Light bulb"></div>
+          <div class="socket"></div>
+          <div class="glow"></div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="row">
+          <button id="toggleBtn" class="chip" aria-pressed="false">Toggle Light</button>
+          <button id="autoBtn" class="chip" aria-pressed="true" title="Automatically manage by time or sensor">Auto: On</button>
+        </div>
+        <div class="row">
+          <label for="nightStart">Night starts:</label>
+          <input id="nightStart" class="range" type="range" min="0" max="23" value="18" />
+          <span id="nightStartLabel" class="time">18:00</span>
+        </div>
+        <div class="row">
+          <label for="nightEnd">Night ends:</label>
+          <input id="nightEnd" class="range" type="range" min="0" max="23" value="6" />
+          <span id="nightEndLabel" class="time">06:00</span>
+        </div>
+        <div class="row">
+          <label>Sensor status:</label>
+          <span id="sensorStatus" class="hint">Checking…</span>
+        </div>
+        <div class="row">
+          <label>Current time:</label>
+          <span id="now" class="time">--:--:--</span>
+        </div>
+        <p class="footer">Tip: In <code>Auto</code> mode, the light turns ON during your chosen “night” window (default 18:00–06:00). If an ambient light sensor is available, low lux also turns the light on, regardless of clock.</p>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    // ------- Utility helpers -------
+    const $ = (sel) => document.querySelector(sel);
+    const pad = (n) => String(n).padStart(2, '0');
+
+    // ------- Elements -------
+    const bulb = $('#bulb');
+    const toggleBtn = $('#toggleBtn');
+    const autoBtn = $('#autoBtn');
+    const nightStart = $('#nightStart');
+    const nightEnd = $('#nightEnd');
+    const nightStartLabel = $('#nightStartLabel');
+    const nightEndLabel = $('#nightEndLabel');
+    const nowEl = $('#now');
+    const sensorStatus = $('#sensorStatus');
+
+    // ------- State -------
+    let auto = true;                 // Auto mode on by default
+    let isOn = false;                // Current bulb state
+    let lux = null;                  // Last ambient light value
+    let sensorActive = false;        // Whether a sensor is in use
+
+    // ------- Light control -------
+    function setLight(on) {
+      isOn = !!on;
+      bulb.classList.toggle('on', isOn);
+      toggleBtn.setAttribute('aria-pressed', String(isOn));
+      toggleBtn.textContent = isOn ? 'Turn OFF' : 'Turn ON';
+    }
+
+    function withinNightWindow(h, startH, endH) {
+      // Handles overnight windows like 18->06 correctly
+      return startH < endH ? (h >= startH && h < endH) : (h >= startH || h < endH);
+    }
+
+    function updateLabels() {
+      nightStartLabel.textContent = pad(nightStart.value) + ':00';
+      nightEndLabel.textContent = pad(nightEnd.value) + ':00';
+    }
+
+    function tick() {
+      const now = new Date();
+      const hh = now.getHours();
+      const mm = now.getMinutes();
+      const ss = now.getSeconds();
+      nowEl.textContent = `${pad(hh)}:${pad(mm)}:${pad(ss)}`;
+
+      if (!auto) return;
+
+      const ns = Number(nightStart.value);
+      const ne = Number(nightEnd.value);
+      const isNightByTime = withinNightWindow(hh, ns, ne);
+
+      // If we have a lux value, consider low light as night regardless of clock
+      const lowLight = (lux !== null && lux < 50);
+
+      setLight(isNightByTime || lowLight);
+    }
+
+    // ------- Event bindings -------
+    toggleBtn.addEventListener('click', () => {
+      auto = false;
+      autoBtn.setAttribute('aria-pressed', 'false');
+      autoBtn.textContent = 'Auto: Off';
+      setLight(!isOn);
+    });
+
+    autoBtn.addEventListener('click', () => {
+      auto = !auto;
+      autoBtn.setAttribute('aria-pressed', String(auto));
+      autoBtn.textContent = auto ? 'Auto: On' : 'Auto: Off';
+      if (auto) tick();
+    });
+
+    nightStart.addEventListener('input', updateLabels);
+    nightEnd.addEventListener('input', updateLabels);
+
+    updateLabels();
+
+    // Clock updater
+    tick();
+    setInterval(tick, 1000);
+
+    // ------- Optional Ambient Light Sensor (if supported) -------
+    (function initAmbientLight() {
+      try {
+        // Spec-compliant AmbientLightSensor (rare support)
+        if ('AmbientLightSensor' in window) {
+          const sensor = new AmbientLightSensor({ frequency: 1 });
+          sensor.addEventListener('reading', () => {
+            lux = sensor.illuminance;
+            sensorStatus.innerHTML = `Lux: <span class="ok">${Math.round(lux)}</span> (sensor)`;
+          });
+          sensor.addEventListener('error', (e) => {
+            sensorStatus.innerHTML = `<span class="err">Sensor error: ${e.error.name}</span>`;
+          });
+          sensor.start();
+          sensorActive = true;
+          return;
+        }
+
+        // Legacy/devices: use DeviceLightEvent (very rarely available)
+        if ('ondevicelight' in window) {
+          window.addEventListener('devicelight', (e) => {
+            lux = e.value; // approximate
+            sensorStatus.innerHTML = `Lux: <span class="ok">${Math.round(lux)}</span> (legacy)`;
+          });
+          sensorActive = true;
+          return;
+        }
+
+        // No sensor available
+        sensorStatus.innerHTML = '<span class="warn">No ambient light sensor detected. Using time only.</span>';
+      } catch (err) {
+        sensorStatus.innerHTML = `<span class="err">Sensor not allowed (${err.message}). Using time only.</span>`;
+      }
+    })();
+  </script>
+</body>
+</html>
